@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">CI0D</string>
+    <!-- CHANGE THIS to your hosted server address (must be https:// for release builds) -->
+    <string name="server_url">https://YOUR-APP.onrender.com</string>
+</resources>

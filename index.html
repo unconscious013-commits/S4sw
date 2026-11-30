@@ -1,0 +1,84 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>CI0D</title>
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="/manifest.json">
+<style>
+:root{--bg:#000;--fg:#f2f2f2;--mut:#8a8a8a;--card:#161616;--me:#f2f2f2;--mefg:#000;--bd:#2a2a2a;color-scheme:dark}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{font:16px system-ui,sans-serif;background:radial-gradient(#333 1px,transparent 1.3px) 0 0/18px 18px,#000;color:var(--fg)}
+.s{display:none;height:100%;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.s.on{display:flex}.c{margin:auto;padding:24px;width:100%;max-width:360px;text-align:center}
+input,button{font:inherit;border-radius:14px;border:1px solid var(--bd);padding:12px;background:var(--card);color:var(--fg)}
+.c input{width:100%;margin:6px 0}.pin{letter-spacing:.5em;text-align:center;font-size:24px}
+button.p{background:var(--me);color:var(--mefg);border:0;width:100%;margin-top:8px}
+.err{color:#d33;min-height:1.4em;margin:6px 0}
+header,form{background:rgba(0,0,0,.88)}
+header{display:flex;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--bd)}
+header b{flex:1}header small{color:var(--mut)}header button{padding:6px 10px}
+#log{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:6px}
+.m{max-width:80%;padding:8px 12px;border-radius:16px;background:var(--card);align-self:flex-start;word-break:break-word}
+.m.me{background:var(--me);color:var(--mefg);align-self:flex-end}
+.m .u{font-size:12px;opacity:.7}.m .t{font-size:11px;opacity:.6;text-align:right}
+.q{border-left:3px solid currentColor;padding-left:6px;margin:2px 0;font-size:13px;opacity:.8}
+.bar{display:flex;gap:6px;margin-top:6px}.bar button{padding:4px 10px;font-size:13px}
+#rp{display:none;padding:6px 14px;font-size:13px;background:var(--card)}
+form{display:flex;gap:8px;padding:10px;border-top:1px solid var(--bd)}form input{flex:1}
+form button{background:var(--me);color:var(--mefg);border:0}
+</style></head><body>
+<div class="s" id="blocked"><div class="c"><h2>CI0D</h2><p>CI0D works on phones only. Please open it on your phone.</p></div></div>
+<div class="s" id="join"><div class="c"><h1>CI0D</h1><p>Enter the PIN to join a room.</p>
+<input id="pin" class="pin" inputmode="numeric" maxlength="3" placeholder="000" autocomplete="off">
+<input id="name" maxlength="24" placeholder="Your username">
+<div class="err" id="jerr"></div><button class="p" id="go">Join</button></div></div>
+<div class="s" id="full"><div class="c"><h1>ROOM FULL</h1><p>This room already has two participants.</p><p>You cannot access this conversation right now.</p>
+<button class="p" onclick="show('join')">Back</button></div></div>
+<div class="s" id="chat">
+<header><div style="flex:1"><b>Room 079</b><br><small id="st">connecting…</small></div><button id="ren">Rename</button><button id="lv">Exit</button></header>
+<div id="log"></div><div id="rp"></div>
+<form id="f"><input id="txt" maxlength="2000" placeholder="Message" autocomplete="off"><button>Send</button></form></div>
+<script>
+const $=id=>document.getElementById(id);
+const phone=matchMedia('(pointer:coarse)').matches&&Math.min(screen.width,innerWidth)<=820;
+let ws,me=0,reply=null,names={},oldest=null,open=false,retry=null;
+function show(id){document.querySelectorAll('.s').forEach(s=>s.classList.toggle('on',s.id===id))}
+if(!phone)show('blocked');else connect();
+function connect(){
+  open=false;ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host);
+  ws.onmessage=e=>{const m=JSON.parse(e.data);
+    if(m.t==='hello'){open=true;me=m.me;$('log').innerHTML='';show('chat');}
+    else if(m.t==='history'){const f=document.createDocumentFragment();
+      m.msgs.forEach(x=>{names[x.sender]=x.username;f.append(el(x))});
+      if(m.msgs.length)oldest=m.msgs[0].id;
+      m.older?$('log').prepend(f):($('log').append(f),down());}
+    else if(m.t==='msg'){names[m.msg.sender]=m.msg.username;$('log').append(el(m.msg));down();}
+    else if(m.t==='hidden')document.querySelector(`[data-id="${m.id}"]`)?.remove();
+    else if(m.t==='presence'){const o=m.online.filter(i=>i!==me).length;$('st').textContent=o?'other person online':'other person offline';}
+    else if(m.t==='rename'){document.querySelectorAll(`[data-s="${m.id}"] .u`).forEach(u=>u.textContent=m.username);}
+    else if(m.t==='error')alert(m.error);};
+  ws.onclose=()=>{if(open){$('st').textContent='reconnecting…';retry=setTimeout(connect,2000);}else show('join');};
+}
+function el(x){const d=document.createElement('div');d.className='m'+(x.sender===me?' me':'');
+  d.dataset.id=x.id;d.dataset.s=x.sender;
+  const u=document.createElement('div');u.className='u';u.textContent=x.username;d.append(u);
+  if(x.reply_to){const q=document.createElement('div');q.className='q';q.textContent=(x.reply_user||'')+': '+(x.reply_content||'').slice(0,80);
+    q.onclick=()=>document.querySelector(`[data-id="${x.reply_to}"]`)?.scrollIntoView({behavior:'smooth'});d.append(q);}
+  const c=document.createElement('div');c.textContent=x.content;d.append(c);
+  const t=document.createElement('div');t.className='t';t.textContent=new Date(x.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});d.append(t);
+  d.onclick=()=>{const b=d.querySelector('.bar');if(b)return b.remove();document.querySelectorAll('.bar').forEach(n=>n.remove());
+    const bar=document.createElement('div');bar.className='bar';
+    const r=document.createElement('button');r.textContent='Reply';r.onclick=ev=>{ev.stopPropagation();reply=x.id;$('rp').style.display='block';$('rp').textContent='Replying to '+x.username+': '+x.content.slice(0,60);bar.remove();$('txt').focus();};
+    const del=document.createElement('button');del.textContent='Delete for me';del.onclick=ev=>{ev.stopPropagation();ws.send(JSON.stringify({t:'hide',id:x.id}));};
+    bar.append(r,del);d.append(bar);};
+  return d;}
+const down=()=>{$('log').scrollTop=$('log').scrollHeight};
+$('log').onscroll=()=>{if($('log').scrollTop===0&&oldest&&open)ws.send(JSON.stringify({t:'history',before:oldest}))};
+$('f').onsubmit=e=>{e.preventDefault();const v=$('txt').value.trim();if(!v||ws.readyState!==1)return;
+  ws.send(JSON.stringify({t:'send',content:v,replyTo:reply,cid:Date.now()}));$('txt').value='';reply=null;$('rp').style.display='none';};
+$('go').onclick=async()=>{$('jerr').textContent='';
+  const r=await fetch('/api/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:$('pin').value,username:$('name').value})});
+  const j=await r.json();
+  if(r.ok)connect();else if(j.error==='ROOM FULL')show('full');else $('jerr').textContent=j.error;};
+$('ren').onclick=()=>{const u=prompt('New username');if(u)ws.send(JSON.stringify({t:'rename',username:u}));};
+$('lv').onclick=()=>{open=false;clearTimeout(retry);ws.send(JSON.stringify({t:'leave'}));show('join');};
+</script></body></html>
